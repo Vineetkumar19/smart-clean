@@ -2,8 +2,10 @@ name: Build Windows offline download
 
 # Builds "smart-clean-windows-offline.zip": Python, every library and FFmpeg already inside.
 # The user unzips it and double-clicks smart-clean.bat. No Python install, no internet.
-# Runs when a version tag (v1.1.0, v1.2.0, ...) is pushed, or manually from the Actions tab.
+# Runs when you publish a Release on GitHub (or push a v* tag), or manually from the Actions tab.
 on:
+  release:
+    types: [published]
   push:
     tags: ['v*']
   workflow_dispatch:
@@ -93,7 +95,7 @@ jobs:
           path: smart-clean-windows-offline.zip
 
       - name: Attach to the GitHub release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
