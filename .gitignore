@@ -19,3 +19,4 @@ input/*
 # never commit downloaded packages or archives
 *.whl
 *.zip
+.venv-tools/

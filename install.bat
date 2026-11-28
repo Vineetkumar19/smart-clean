@@ -4,6 +4,9 @@ rem pushd/popd keeps the caller's folder unchanged (relative video paths keep wo
 pushd "%~dp0"
 set "PY="
 py -3.12 -c "" >nul 2>&1 && set "PY=py -3.12"
+if not defined PY py -3.13 -c "" >nul 2>&1 && set "PY=py -3.13"
+if not defined PY py -3.11 -c "" >nul 2>&1 && set "PY=py -3.11"
+if not defined PY py -3.10 -c "" >nul 2>&1 && set "PY=py -3.10"
 if not defined PY py -3 -c "import sys; sys.exit(sys.version_info < (3, 10))" >nul 2>&1 && set "PY=py -3"
 if not defined PY python -c "import sys; sys.exit(sys.version_info < (3, 10))" >nul 2>&1 && set "PY=python"
 if not defined PY goto nopython

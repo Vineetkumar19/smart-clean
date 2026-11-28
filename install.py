@@ -3,6 +3,9 @@
 Called by install.bat (Windows) or install.sh (Mac/Linux). Safe to run again.
     python install.py          auto-detect NVIDIA GPU
     python install.py --cpu    force the smaller CPU-only install
+
+If the computer's Python is too new or too old for the AI libraries (they support 3.10-3.13),
+a private Python 3.12 is downloaded automatically with `uv`, so the install still works.
 """
 from pathlib import Path
 import os
@@ -15,8 +18,12 @@ import venv
 ROOT = Path(__file__).resolve().parent
 VENV = ROOT / '.venv'
 PY = VENV / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
+TOOLS = ROOT / '.venv-tools'
 TORCH_CPU = 'https://download.pytorch.org/whl/cpu'
-TORCH_NVIDIA = 'https://download.pytorch.org/whl/cu128'   # RTX 20/30/40/50 series
+# Tried in order. cu128/cu130 support RTX 50-series; cu126 is for older NVIDIA drivers.
+TORCH_NVIDIA = ['https://download.pytorch.org/whl/cu128', 'https://download.pytorch.org/whl/cu130',
+                'https://download.pytorch.org/whl/cu126']
+SUPPORTED = ((3, 10), (3, 13))   # Python versions every library has ready-made packages for
 
 
 def say(text):
@@ -43,18 +50,64 @@ def has_nvidia_gpu():
         return False
 
 
-def main():
-    print('\n  SMART CLEAN - one-time setup (about 2-6 minutes)\n', flush=True)
-    if sys.version_info < (3, 10):
-        raise SystemExit('  Python 3.10 or newer is required. Python 3.12 is recommended.')
+def supported(version):
+    return SUPPORTED[0] <= tuple(version[:2]) <= SUPPORTED[1]
 
-    if not PY.exists():
-        say('Creating a private Python environment in .venv ...')
+
+def env_version():
+    try:
+        out = subprocess.run([str(PY), '-c', 'import sys; print(sys.version_info[0], sys.version_info[1])'],
+                             capture_output=True, text=True, timeout=60).stdout.split()
+        return int(out[0]), int(out[1])
+    except Exception:
+        return None
+
+
+def find_uv():
+    for name in ('uv.exe', 'uv'):
+        for path in TOOLS.rglob(name):
+            if path.is_file():
+                return path
+    return None
+
+
+def make_environment():
+    """Create .venv with a Python that every library supports. Rebuild a broken or unsupported one."""
+    if VENV.exists():
+        version = env_version()
+        if version and supported(version):
+            return
+        say('Rebuilding the private environment (previous one was incomplete or used an unsupported Python) ...')
+        shutil.rmtree(VENV, ignore_errors=True)
+
+    if supported(sys.version_info):
+        say(f'Creating a private Python {sys.version_info[0]}.{sys.version_info[1]} environment in .venv ...')
         try:
             venv.create(VENV, with_pip=True)
+            return
         except Exception as error:
-            raise SystemExit(f'  Could not create the environment ({error}).\n'
-                             '  On Ubuntu/Debian run:  sudo apt install python3-venv   then try again.')
+            say(f'Standard setup failed ({error}); using the automatic Python instead ...')
+            shutil.rmtree(VENV, ignore_errors=True)
+    else:
+        say(f'Your Python is {platform.python_version()}; the AI libraries need 3.10-3.13.')
+        say('Downloading a private Python 3.12 just for Smart Clean (your own Python is not changed) ...')
+
+    uv = find_uv()
+    if uv is None:
+        result = subprocess.run([sys.executable, '-m', 'pip', 'install', '--quiet', '--disable-pip-version-check',
+                                 '--target', str(TOOLS), 'uv'])
+        uv = find_uv() if result.returncode == 0 else None
+    if uv is None:
+        raise SystemExit('  Could not prepare Python 3.12 automatically.\n'
+                         '  Install Python 3.12 (Windows: winget install -e --id Python.Python.3.12), then run again.')
+    result = subprocess.run([str(uv), 'venv', '--python', '3.12', '--seed', '--quiet', str(VENV)])
+    if result.returncode or not PY.exists():
+        raise SystemExit('  Could not create the Python 3.12 environment. Check your internet connection and run again.')
+
+
+def main():
+    print('\n  SMART CLEAN - one-time setup (about 2-6 minutes)\n', flush=True)
+    make_environment()
     run('pip', 'install', '--quiet', '--upgrade', 'pip')
 
     system = platform.system()
@@ -63,7 +116,11 @@ def main():
         run('pip', 'install', '--quiet', 'torch', 'torchaudio')
     elif '--cpu' not in sys.argv and has_nvidia_gpu():
         say('NVIDIA GPU detected: installing PyTorch with CUDA (bigger download, faster cleaning) ...')
-        if not run('pip', 'install', '--quiet', 'torch', 'torchaudio', '--index-url', TORCH_NVIDIA, required=False):
+        for index in TORCH_NVIDIA:
+            if run('pip', 'install', '--quiet', 'torch', 'torchaudio', '--index-url', index, required=False):
+                break
+            say('Trying another NVIDIA package ...')
+        else:
             say('GPU version could not be installed; installing the CPU version instead ...')
             run('pip', 'install', '--quiet', 'torch', 'torchaudio', '--index-url', TORCH_CPU)
     else:
