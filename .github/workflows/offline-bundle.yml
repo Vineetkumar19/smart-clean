@@ -2,12 +2,14 @@ name: Build Windows offline download
 
 # Builds "smart-clean-windows-offline.zip": Python, every library and FFmpeg already inside.
 # The user unzips it and double-clicks smart-clean.bat. No Python install, no internet.
-# Runs when you publish a Release on GitHub (or push a v* tag), or manually from the Actions tab.
+# Runs by itself: whenever the code on main has a new version number (smart_clean/__init__.py)
+# that has no release yet, it builds the zip and publishes release v<version>.
+# Also runs when a Release is published by hand, or manually from the Actions tab.
 on:
+  push:
+    branches: [main]
   release:
     types: [published]
-  push:
-    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -17,7 +19,32 @@ env:
   PYTHON_VERSION: 3.12.10
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      build: ${{ steps.v.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "release" ]; then
+            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"; echo "build=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          VERSION=$(python3 -c "import re;print(re.search(r'__version__\s*=\s*.([0-9.]+)', open('smart_clean/__init__.py').read()).group(1))")
+          TAG="v$VERSION"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]; then
+            echo "Release $TAG already exists - nothing to build."; echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
   bundle:
+    needs: check
+    if: needs.check.outputs.build == 'true'
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -94,11 +121,11 @@ jobs:
           name: smart-clean-windows-offline
           path: smart-clean-windows-offline.zip
 
-      - name: Attach to the GitHub release
-        if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/')
+      - name: Publish the GitHub release with the zip
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Smart Clean $GITHUB_REF_NAME" --notes "Windows: download **smart-clean-windows-offline.zip**, unzip, double-click **smart-clean.bat**. Nothing to install. Mac/Linux: see the README."
-          gh release upload "$GITHUB_REF_NAME" smart-clean-windows-offline.zip --clobber
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "Smart Clean $TAG" --notes "Windows: download **smart-clean-windows-offline.zip**, unzip, double-click **smart-clean.bat**. Nothing to install. Mac/Linux: see the README."
+          gh release upload "$TAG" smart-clean-windows-offline.zip --clobber
