@@ -1,0 +1,4 @@
+# PyTorch (torch + torchaudio) is installed first by install.py, matched to your computer (CPU / NVIDIA / Mac).
+silero-vad==6.2.1
+av>=14,<19
+numpy>=1.26,<3

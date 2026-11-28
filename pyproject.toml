@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "smart-clean"
+version = "1.0.0"
+description = "Remove silent pauses from talking videos. Free, local, Premiere/Resolve timeline export."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Vineet Kumar" }]
+requires-python = ">=3.10"
+dependencies = ["torch", "torchaudio", "silero-vad==6.2.1", "av>=14,<19", "numpy>=1.26,<3"]
+
+[project.scripts]
+smart-clean = "smart_clean.__main__:main"
+
+[tool.setuptools]
+packages = ["smart_clean"]
