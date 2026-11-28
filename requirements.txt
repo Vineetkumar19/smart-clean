@@ -2,3 +2,5 @@
 silero-vad==6.2.1
 av>=14,<19
 numpy>=1.26,<3
+pyloudnorm>=0.1.1,<1
+scipy>=1.10,<2

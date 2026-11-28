@@ -75,13 +75,13 @@ def main():
 
     say('Checking the installation ...')
     check = subprocess.run([str(PY), '-c',
-                            'import torch, silero_vad, av; silero_vad.load_silero_vad();'
+                            'import torch, silero_vad, av, pyloudnorm, scipy; silero_vad.load_silero_vad();'
                             'print("cuda" if torch.cuda.is_available() else "cpu")'],
                            capture_output=True, text=True)
     if check.returncode:
         raise SystemExit('  The check failed:\n' + check.stderr[-1500:])
     device = check.stdout.strip().splitlines()[-1]
-    (VENV / '.smart-clean-ready').write_text(device, encoding='utf-8')
+    (VENV / '.smart-clean-ready-1.1').write_text(device, encoding='utf-8')
     runner = 'smart-clean.bat' if os.name == 'nt' else './smart-clean.sh'
     print(f'''
   Done! Smart Clean will run on: {"NVIDIA GPU" if device == "cuda" else "CPU"}

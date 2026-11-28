@@ -2,12 +2,14 @@
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
+import math
 import os
 import shutil
 import time
 
 from .detect import detect_speech, write_json
-from .media import EXTENSIONS, extract_audio, prepare_media, valid_analysis_wav, fingerprint
+from .loudness import TARGET_LUFS, gain_for
+from .media import EXTENSIONS, read_audio, SAMPLE_RATE, extract_audio, prepare_media, valid_analysis_wav, fingerprint
 from .plan import plan_cuts, removed_ranges, verify_plan
 from .premiere import export_xml
 from .render import render_mp4
@@ -41,7 +43,17 @@ def _link_or_copy(source, destination):
         shutil.copyfile(source, destination)
 
 
-def clean_one(source, folder, cache_root, settings, output_format='source', mp4=True, progress=print):
+def kept_loudness(wav, cuts, media):
+    """Loudness of the audio that stays in the edit (measured on the 16 kHz analysis copy)."""
+    import numpy as np
+    fps = float(media.rate)
+    parts = [read_audio(wav, c.start_frame / fps, c.end_frame / fps) for c in cuts]
+    # The analysis copy is mono; a stereo export of the same voice measures about 3 dB louder.
+    offset = 10 * math.log10(2) if media.channels >= 2 else 0.0
+    return gain_for(np.concatenate(parts) if parts else None, SAMPLE_RATE, offset_db=offset)
+
+
+def clean_one(source, folder, cache_root, settings, output_format='source', mp4=True, progress=print, loudness=True):
     started = time.monotonic()
     progress(f'Preparing {source.name}')
     cache = cache_root / fingerprint(source)
@@ -85,8 +97,18 @@ def clean_one(source, folder, cache_root, settings, output_format='source', mp4=
         if mp4:
             progress(f'  Keeping {report["edited_seconds"]:.1f}s, removing {report["removed_seconds"]:.1f}s. Saving MP4...')
             try:
-                report['render'] = render_mp4(media, cuts, folder / 'cleaned.mp4', canvas,
-                                              settings.device, settings.quality, progress)
+                gain = 1.0
+                if loudness:
+                    gain, measured = kept_loudness(wav, cuts, media)
+                    report['loudness'] = {'target_lufs': TARGET_LUFS, 'measured_lufs': measured,
+                                          'gain_db': round(20 * math.log10(gain), 1)}
+                try:
+                    report['render'] = render_mp4(media, cuts, folder / 'cleaned.mp4', canvas,
+                                                  settings.device, settings.quality, progress, gain)
+                except Exception as gpu_error:  # e.g. an old NVIDIA driver: redo it safely on the CPU
+                    progress(f'  Fast encoder failed ({str(gpu_error)[:80]}); saving again with the standard encoder...')
+                    report['render'] = render_mp4(media, cuts, folder / 'cleaned.mp4', canvas,
+                                                  settings.device, settings.quality, progress, gain, force_x264=True)
                 report['mp4_created'] = True
             except Exception as error:
                 report['status'] = 'MP4_FAILED_XML_READY'
@@ -98,7 +120,7 @@ def clean_one(source, folder, cache_root, settings, output_format='source', mp4=
     return report
 
 
-def run(inputs, output_root, settings, output_format='source', mp4=True, progress=print):
+def run(inputs, output_root, settings, output_format='source', mp4=True, progress=print, loudness=True):
     videos = find_videos(inputs)
     output_root = Path(output_root).resolve()
     batch = output_root / datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
@@ -109,7 +131,7 @@ def run(inputs, output_root, settings, output_format='source', mp4=True, progres
         progress(f'\nVideo {index}/{len(videos)}')
         folder = batch / f'{index:03d}-{source.stem}'
         try:
-            report = clean_one(source, folder, cache_root, settings, output_format, mp4, progress)
+            report = clean_one(source, folder, cache_root, settings, output_format, mp4, progress, loudness)
             entries.append({'source': source.name, 'status': report['status'], 'folder': folder.name,
                             'original_seconds': round(report['original_seconds'], 2),
                             'cleaned_seconds': round(report['edited_seconds'], 2)})

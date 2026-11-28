@@ -4,12 +4,15 @@ This repository is **Smart Clean**: a local tool that removes silent pauses from
 The user is usually a content creator, not a programmer. Do the work for them and explain results simply.
 
 ## Setup (only once)
-- Check whether `.venv/.smart-clean-ready` exists. If not, install:
+- Check whether `.venv/.smart-clean-ready-1.1` exists. If not, install:
   - Windows: `install.bat`
   - Mac / Linux: `./install.sh`
   - Add `--cpu` if the GPU install fails.
 - If Python is missing, tell the user the one command from the README (Windows: `winget install -e --id Python.Python.3.12`, Mac: `brew install python@3.12`) and wait.
 - Do not install packages globally. Do not change the code to "fix" a missing dependency; re-run the installer.
+
+## If anything fails
+Run `smart-clean.bat --doctor` (Mac/Linux: `./smart-clean.sh --doctor`). It checks every part and prints the exact fix.
 
 ## Running
 Always use the run script (it uses the project's private environment):
@@ -29,6 +32,7 @@ Map the user's words to options:
 | "it cut my soft/quiet words" | lower `--threshold`, e.g. `0.2` |
 | "it kept breaths / background noise" | raise `--threshold`, e.g. `0.5` |
 | "only remove long pauses" | `--min-silence 0.8` |
+| "keep my original volume" | `--no-loudness` (default sets the voice to -14 LUFS, the Reels/YouTube level) |
 
 All options: `smart-clean.bat --help` (or `./smart-clean.sh --help`).
 

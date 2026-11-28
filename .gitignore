@@ -16,3 +16,6 @@ input/*
 *.mts
 *.m2ts
 *.wav
+# never commit downloaded packages or archives
+*.whl
+*.zip

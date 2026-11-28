@@ -6,21 +6,19 @@ import time
 
 
 def pick_encoder(device, quality, width, height):
-    """NVIDIA NVENC when available and requested, otherwise x264 (works everywhere)."""
+    """NVIDIA NVENC whenever this computer has it (fast), otherwise x264 (works everywhere)."""
     import av
-    if device == 'cuda':
-        try:
-            test = av.CodecContext.create('h264_nvenc', 'w')
-            test.width, test.height, test.pix_fmt = width, height, 'yuv420p'
-            test.time_base = Fraction(1, 30)
-            test.open()
-            return 'h264_nvenc', {'preset': 'p5', 'cq': str(quality), 'b': '0'}
-        except Exception:
-            pass
-    return 'libx264', {'preset': 'fast', 'crf': str(quality)}
+    try:
+        test = av.CodecContext.create('h264_nvenc', 'w')
+        test.width, test.height, test.pix_fmt = width, height, 'yuv420p'
+        test.time_base = Fraction(1, 30)
+        test.open()
+        return 'h264_nvenc', {'preset': 'p5', 'cq': str(quality), 'b': '0'}
+    except Exception:
+        return 'libx264', {'preset': 'fast', 'crf': str(quality)}
 
 
-def render_mp4(media, cuts, destination, canvas=None, device='cpu', quality=18, progress=print):
+def render_mp4(media, cuts, destination, canvas=None, device='cpu', quality=18, progress=print, gain=1.0, force_x264=False):
     import av
     import numpy as np
 
@@ -44,7 +42,8 @@ def render_mp4(media, cuts, destination, canvas=None, device='cpu', quality=18, 
     target_samples = round(Fraction(total * sr) / fps)
     video_count = audio_written = 0
     last_update = time.monotonic()
-    codec, options = pick_encoder(device, quality, width, height)
+    codec, options = (('libx264', {'preset': 'fast', 'crf': str(quality)}) if force_x264
+                      else pick_encoder(device, quality, width, height))
 
     with av.open(media.path) as source, av.open(str(partial), 'w', options={'movflags': '+faststart'}) as out:
         sv, sa = source.streams.video[0], source.streams.audio[0]
@@ -93,8 +92,8 @@ def render_mp4(media, cuts, destination, canvas=None, device='cpu', quality=18, 
                     # 5 ms fade at every join removes clicks.
                     position = np.arange(lo - a, hi - a)
                     ramp = np.minimum(1.0, np.minimum(position / 240, (audio_lengths[index] - 1 - position) / 240))
-                    samples *= ramp.clip(0, 1).astype(np.float32)
-                    encode_audio(samples)
+                    samples *= ramp.clip(0, 1).astype(np.float32) * np.float32(gain)
+                    encode_audio(np.clip(samples, -1.0, 1.0))
                 index += 1
 
         scale = min(width / media.width, height / media.height)

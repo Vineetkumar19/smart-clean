@@ -1,0 +1,102 @@
+name: Build Windows offline download
+
+# Builds "smart-clean-windows-offline.zip": Python, every library and FFmpeg already inside.
+# The user unzips it and double-clicks smart-clean.bat. No Python install, no internet.
+# Runs when a version tag (v1.1.0, v1.2.0, ...) is pushed, or manually from the Actions tab.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  PYTHON_VERSION: 3.12.10
+
+jobs:
+  bundle:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Embedded Python
+        shell: pwsh
+        run: |
+          $dir = "bundle\smart-clean\python"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Invoke-WebRequest "https://www.python.org/ftp/python/$env:PYTHON_VERSION/python-$env:PYTHON_VERSION-embed-amd64.zip" -OutFile python.zip
+          Expand-Archive python.zip -DestinationPath $dir
+          # Allow installed packages, and let Python find the smart_clean folder one level up.
+          $pth = Get-ChildItem "$dir\python*._pth" | Select-Object -First 1
+          (Get-Content $pth) -replace '^#\s*import site', 'import site' | Set-Content $pth
+          Add-Content $pth '..'
+          Invoke-WebRequest https://bootstrap.pypa.io/get-pip.py -OutFile get-pip.py
+          & "$dir\python.exe" get-pip.py --no-warn-script-location
+
+      - name: Libraries (CPU PyTorch works on every PC; NVIDIA video encoding is still used when present)
+        shell: pwsh
+        run: |
+          $py = "bundle\smart-clean\python\python.exe"
+          & $py -m pip install --no-warn-script-location torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          & $py -m pip install --no-warn-script-location -r requirements.txt
+          & $py -c "import torch, silero_vad, av, pyloudnorm, scipy; silero_vad.load_silero_vad(); print('libraries OK')"
+
+      - name: Project files and launcher
+        shell: pwsh
+        run: |
+          $dst = "bundle\smart-clean"
+          Copy-Item -Recurse smart_clean, tests, input, output $dst
+          Copy-Item README.md, LICENSE $dst
+          New-Item -ItemType Directory -Force "$dst\output" | Out-Null
+          @(
+            '@echo off'
+            'setlocal'
+            'set "SMART_CLEAN_HOME=%~dp0"'
+            '"%~dp0python\python.exe" -m smart_clean %*'
+            'set "CODE=%errorlevel%"'
+            'rem Keep the window open when started by double-click (no arguments).'
+            'if "%~1"=="" pause'
+            'exit /b %CODE%'
+          ) | Set-Content -Encoding ascii "$dst\smart-clean.bat"
+          @(
+            'SMART CLEAN - OFFLINE VERSION (nothing to install)'
+            ''
+            '1. Put your videos in the "input" folder.'
+            '2. Double-click smart-clean.bat'
+            '3. Your cleaned videos appear in the "output" folder.'
+            ''
+            'Or in Command Prompt inside this folder:  smart-clean.bat "C:\path\to\video.mp4" --style tight'
+            'Problems? Run:  smart-clean.bat --doctor'
+          ) | Set-Content -Encoding ascii "$dst\START HERE.txt"
+
+      - name: Test the bundle like a user would
+        shell: cmd
+        run: |
+          cd bundle\smart-clean
+          call smart-clean.bat --doctor || exit /b 1
+          python\python.exe tests\make_test_video.py input\test-speech.mp4 || exit /b 1
+          call smart-clean.bat input\test-speech.mp4 --style tight || exit /b 1
+          python\python.exe tests\check_result.py output || exit /b 1
+          rmdir /s /q output
+          mkdir output
+          del input\test-speech.mp4
+
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path bundle\smart-clean -DestinationPath smart-clean-windows-offline.zip -CompressionLevel Optimal
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smart-clean-windows-offline
+          path: smart-clean-windows-offline.zip
+
+      - name: Attach to the GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Smart Clean $GITHUB_REF_NAME" --notes "Windows: download **smart-clean-windows-offline.zip**, unzip, double-click **smart-clean.bat**. Nothing to install. Mac/Linux: see the README."
+          gh release upload "$GITHUB_REF_NAME" smart-clean-windows-offline.zip --clobber

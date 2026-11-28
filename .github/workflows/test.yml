@@ -1,0 +1,70 @@
+name: Test on Windows, Mac and Linux
+
+# Every change is installed and run from scratch on all three systems, exactly like a new user would.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Text-to-speech for the test video (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y espeak-ng
+
+      - name: Install (Windows, same command users run)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: install.bat --cpu
+
+      - name: Install (Mac / Linux, same command users run)
+        if: runner.os != 'Windows'
+        run: ./install.sh --cpu
+
+      - name: Tests and a real run (Windows, same commands users run)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          .venv\Scripts\python.exe tests\test_plan.py || exit /b 1
+          call smart-clean.bat --doctor || exit /b 1
+          .venv\Scripts\python.exe tests\make_test_video.py input\test-speech.mp4 || exit /b 1
+          call smart-clean.bat input\test-speech.mp4 --style tight || exit /b 1
+          .venv\Scripts\python.exe tests\check_result.py output || exit /b 1
+
+      - name: Tests and a real run (Mac / Linux, same commands users run)
+        if: runner.os != 'Windows'
+        run: |
+          set -e
+          .venv/bin/python tests/test_plan.py
+          ./smart-clean.sh --doctor
+          .venv/bin/python tests/make_test_video.py input/test-speech.mp4
+          ./smart-clean.sh input/test-speech.mp4 --style tight
+          .venv/bin/python tests/check_result.py output
+
+      - name: Keep the result for inspection
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: result-${{ matrix.os }}
+          path: |
+            output/*/
+            !output/.cache
+          retention-days: 7
+          if-no-files-found: ignore

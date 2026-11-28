@@ -3,7 +3,10 @@ import argparse
 import os
 from pathlib import Path
 import sys
+import warnings
 import webbrowser
+
+warnings.filterwarnings('ignore', category=FutureWarning)  # library notices, not problems
 
 from . import __version__
 from .settings import FORMATS, STYLES, Settings
@@ -50,7 +53,10 @@ def build_parser():
     p.add_argument('--device', choices=('auto', 'cpu', 'cuda'), default='auto', help='auto uses an NVIDIA GPU if found')
     p.add_argument('--quality', type=int, default=18, help='MP4 quality 0-51, lower is better (default 18)')
     p.add_argument('--xml-only', action='store_true', help='skip the MP4, only make the editable timeline (fastest)')
+    p.add_argument('--no-loudness', action='store_true',
+                   help='keep the original volume (default: voice is set to -14 LUFS, the Reels/YouTube level)')
     p.add_argument('--open', action='store_true', help='open the results page when finished')
+    p.add_argument('--doctor', action='store_true', help='check this computer and show what to fix, then exit')
     p.add_argument('--version', action='version', version=f'smart-clean {__version__}')
     return p
 
@@ -58,6 +64,9 @@ def build_parser():
 def main(argv=None):
     args = build_parser().parse_args(argv)
     print(BANNER.format(v=__version__), flush=True)
+    if args.doctor:
+        from .doctor import run_doctor
+        return run_doctor(args.output)
     try:
         values = dict(STYLES[args.style])
         for key, arg in (('min_silence', args.min_silence), ('pre_padding', args.pad_before),
@@ -75,7 +84,7 @@ def main(argv=None):
 
         from .pipeline import run
         batch, entries = run(inputs, args.output, settings, args.format, not args.xml_only,
-                             lambda message: print(message, flush=True))
+                             lambda message: print(message, flush=True), loudness=not args.no_loudness)
         page = batch / 'index.html'
         print(f'\nFinished. Results: {batch}\nOpen this page to watch them: {page}', flush=True)
         if args.open:

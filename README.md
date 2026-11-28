@@ -6,6 +6,16 @@ Made by **Vineet** · Instagram [@thisis.vineet](https://instagram.com/thisis.vi
 
 ---
 
+## ⭐ Easiest (Windows): offline download, nothing to install
+
+1. On the right side of this page, click **Releases** → download **`smart-clean-windows-offline.zip`**
+2. Unzip it → put your videos in the **`input`** folder
+3. Double-click **`smart-clean.bat`**: your cleaned videos appear in **`output`**
+
+Everything (Python, AI, video tools) is already inside. No internet needed.
+
+---
+
 ## 🚀 Way 1: Run it on your laptop (free)
 
 **1. Install Python** (only once; skip if you already have it)
@@ -84,6 +94,7 @@ Add these after your command:
 | `--style relaxed` | Leaves a bit more breathing room |
 | `--format vertical` | Makes a 9:16 video for Reels / Shorts |
 | `--threshold 0.2` | Use this if it cuts your soft words |
+| `--no-loudness` | Keep your original volume (by default the voice is set to the same loudness as other Reels) |
 
 Example:
 ```
@@ -105,6 +116,7 @@ Your original video is never changed.
 | "Python was not found" | Install Python (step 1), then **close and reopen** the window |
 | "not recognized" | Your window is not inside the `smart-clean` folder |
 | Soft words are cut | Add `--threshold 0.2` |
+| Anything else | Run `smart-clean.bat --doctor`: it checks everything and tells you the fix |
 
 ---
 Free and open source (MIT License). Built with Silero VAD, PyTorch and FFmpeg.
