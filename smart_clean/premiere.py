@@ -42,7 +42,7 @@ def pathurl(path):
     return 'file://localhost/' + quote(Path(path).resolve().as_posix().lstrip('/'), safe='/:')
 
 
-def export_xml(path, cuts, media, canvas=None):
+def export_xml(path, cuts, media, canvas=None, sequence_name=None):
     if not cuts:
         raise ValueError('Nothing to export')
     length = frame_count(media)
@@ -51,7 +51,7 @@ def export_xml(path, cuts, media, canvas=None):
 
     root = ET.Element('xmeml', version='5')
     seq = ET.SubElement(root, 'sequence', id='sequence-1')
-    _add(seq, 'name', Path(path).stem)
+    _add(seq, 'name', sequence_name or Path(path).stem)
     _add(seq, 'duration', sum(c.duration for c in cuts))
     _rate(seq, media.fps)
     _timecode(seq, media.fps)

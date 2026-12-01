@@ -51,6 +51,28 @@ Mac / Linux:
 
 ---
 
+## 🎬 Premiere Pro panel: clean inside Premiere (no files to handle)
+
+**1.** In the `smart-clean` folder run (only once):
+
+Windows:
+```
+install-premiere.bat
+```
+Mac:
+```
+./install-premiere.sh
+```
+
+**2.** Restart Premiere Pro → **Window → Extensions → Smart Clean**
+
+**3.** Select your clip (timeline or Project panel) → press **Remove silences**
+
+✅ A new cleaned sequence opens in a **Smart Clean** bin. Every cut stays editable.
+✅ Your original clip and sequence are never changed. Works with Premiere Pro 2020 and newer.
+
+---
+
 ## 🤖 Way 2: Let Claude or ChatGPT do it for you
 
 Use this if you pay for **Claude (Pro/Max)** or **ChatGPT (Plus/Pro)**. Your AI will install and run everything for you.

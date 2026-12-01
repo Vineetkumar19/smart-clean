@@ -20,3 +20,5 @@ input/*
 *.whl
 *.zip
 .venv-tools/
+premiere-panel/home.txt
+panel-out/

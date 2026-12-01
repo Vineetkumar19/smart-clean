@@ -56,6 +56,7 @@ def build_parser():
     p.add_argument('--no-loudness', action='store_true',
                    help='keep the original volume (default: voice is set to -14 LUFS, the Reels/YouTube level)')
     p.add_argument('--open', action='store_true', help='open the results page when finished')
+    p.add_argument('--premiere-panel', action='store_true', help=argparse.SUPPRESS)  # used by the Premiere panel
     p.add_argument('--doctor', action='store_true', help='check this computer and show what to fix, then exit')
     p.add_argument('--version', action='version', version=f'smart-clean {__version__}')
     return p
@@ -83,8 +84,10 @@ def main(argv=None):
             (HOME / 'input').mkdir(exist_ok=True)
 
         from .pipeline import run
-        batch, entries = run(inputs, args.output, settings, args.format, not args.xml_only,
-                             lambda message: print(message, flush=True), loudness=not args.no_loudness)
+        batch, entries = run(inputs, args.output, settings, args.format,
+                             not (args.xml_only or args.premiere_panel),
+                             lambda message: print(message, flush=True), loudness=not args.no_loudness,
+                             panel=args.premiere_panel)
         page = batch / 'index.html'
         print(f'\nFinished. Results: {batch}\nOpen this page to watch them: {page}', flush=True)
         if args.open:

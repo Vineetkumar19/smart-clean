@@ -53,7 +53,8 @@ def kept_loudness(wav, cuts, media):
     return gain_for(np.concatenate(parts) if parts else None, SAMPLE_RATE, offset_db=offset)
 
 
-def clean_one(source, folder, cache_root, settings, output_format='source', mp4=True, progress=print, loudness=True):
+def clean_one(source, folder, cache_root, settings, output_format='source', mp4=True, progress=print, loudness=True,
+              panel=False):
     started = time.monotonic()
     progress(f'Preparing {source.name}')
     cache = cache_root / fingerprint(source)
@@ -71,10 +72,14 @@ def clean_one(source, folder, cache_root, settings, output_format='source', mp4=
     verify_plan(media, cuts, speech)
 
     folder.mkdir(parents=True, exist_ok=False)
-    (folder / 'media').mkdir()
-    media_file = 'media/source' + Path(media.path).suffix.lower()
-    _link_or_copy(media.path, folder / media_file)
-    media.path = str((folder / media_file).resolve())
+    if panel and note is None:
+        # Premiere panel: the timeline points at the user's own file, so nothing is copied.
+        media_file = Path(media.path).resolve().as_uri()
+    else:
+        (folder / 'media').mkdir()
+        media_file = 'media/source' + Path(media.path).suffix.lower()
+        _link_or_copy(media.path, folder / media_file)
+        media.path = str((folder / media_file).resolve())
 
     fps = float(media.rate)
     removed = removed_ranges(media, cuts) if cuts else []
@@ -94,6 +99,10 @@ def clean_one(source, folder, cache_root, settings, output_format='source', mp4=
     }
     if cuts:
         export_xml(folder / 'timeline.xml', cuts, media, canvas)
+        if panel:
+            name = f'{source.stem} - Smart Clean'
+            report['premiere_xml'] = str((folder / f'{name}.xml').resolve())
+            export_xml(report['premiere_xml'], cuts, media, canvas, sequence_name=name)
         if mp4:
             progress(f'  Keeping {report["edited_seconds"]:.1f}s, removing {report["removed_seconds"]:.1f}s. Saving MP4...')
             try:
@@ -117,10 +126,12 @@ def clean_one(source, folder, cache_root, settings, output_format='source', mp4=
     report['elapsed_seconds'] = round(time.monotonic() - started, 2)
     write_json(folder / 'report.json', report)
     write_report(folder, report)
+    if panel:
+        progress(f'SMARTCLEAN_RESULT {(folder / "report.json").resolve()}')
     return report
 
 
-def run(inputs, output_root, settings, output_format='source', mp4=True, progress=print, loudness=True):
+def run(inputs, output_root, settings, output_format='source', mp4=True, progress=print, loudness=True, panel=False):
     videos = find_videos(inputs)
     output_root = Path(output_root).resolve()
     batch = output_root / datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
@@ -131,7 +142,7 @@ def run(inputs, output_root, settings, output_format='source', mp4=True, progres
         progress(f'\nVideo {index}/{len(videos)}')
         folder = batch / f'{index:03d}-{source.stem}'
         try:
-            report = clean_one(source, folder, cache_root, settings, output_format, mp4, progress, loudness)
+            report = clean_one(source, folder, cache_root, settings, output_format, mp4, progress, loudness, panel)
             entries.append({'source': source.name, 'status': report['status'], 'folder': folder.name,
                             'original_seconds': round(report['original_seconds'], 2),
                             'cleaned_seconds': round(report['edited_seconds'], 2)})

@@ -11,6 +11,11 @@ The user is usually a content creator, not a programmer. Do the work for them an
 - If Python is missing, tell the user the one command from the README (Windows: `winget install -e --id Python.Python.3.12`, Mac: `brew install python@3.12`) and wait.
 - Do not install packages globally. Do not change the code to "fix" a missing dependency; re-run the installer.
 
+## Premiere Pro panel
+- "Use it inside Premiere" / "Premiere plugin": run `install-premiere.bat` (Mac: `./install-premiere.sh`).
+  Then the user restarts Premiere Pro and opens Window > Extensions > Smart Clean.
+- Remove the panel: `install-premiere.bat --uninstall`.
+
 ## If anything fails
 Run `smart-clean.bat --doctor` (Mac/Linux: `./smart-clean.sh --doctor`). It checks every part and prints the exact fix.
 
