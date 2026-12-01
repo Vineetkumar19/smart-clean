@@ -79,7 +79,7 @@ def main():
 
   1. Close Premiere Pro completely and open it again.
   2. Window > Extensions > Smart Clean
-  3. Select a clip, press "Remove silences". A cleaned sequence opens.
+  3. Open your timeline, press "Clean whole timeline". A cleaned sequence opens.
 ''')
 
 

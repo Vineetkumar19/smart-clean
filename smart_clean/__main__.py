@@ -56,6 +56,7 @@ def build_parser():
     p.add_argument('--no-loudness', action='store_true',
                    help='keep the original volume (default: voice is set to -14 LUFS, the Reels/YouTube level)')
     p.add_argument('--open', action='store_true', help='open the results page when finished')
+    p.add_argument('--premiere-timeline', type=Path, help=argparse.SUPPRESS)  # whole-timeline job from the panel
     p.add_argument('--premiere-panel', action='store_true', help=argparse.SUPPRESS)  # used by the Premiere panel
     p.add_argument('--doctor', action='store_true', help='check this computer and show what to fix, then exit')
     p.add_argument('--version', action='version', version=f'smart-clean {__version__}')
@@ -79,6 +80,13 @@ def main(argv=None):
         settings = Settings(**values, device=resolve_device(args.device), quality=args.quality)
         print(f'Style: {args.style} | Format: {args.format} | Running on: '
               f'{"NVIDIA GPU" if settings.device == "cuda" else "CPU"}', flush=True)
+        if args.premiere_timeline:
+            import json
+            from .pipeline import clean_timeline
+            job = json.loads(args.premiere_timeline.read_text(encoding='utf-8'))
+            batch, report = clean_timeline(job, args.output, settings, lambda message: print(message, flush=True))
+            print(f'\nFinished. Results: {batch}', flush=True)
+            return 0 if report['status'] == 'READY' else 2
         inputs = args.inputs or [HOME / 'input']
         if not args.inputs:
             (HOME / 'input').mkdir(exist_ok=True)

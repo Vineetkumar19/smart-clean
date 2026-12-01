@@ -6,7 +6,7 @@
 </head>
 <body>
   <h1>Smart Clean</h1>
-  <p class="hint">Select a clip in the timeline or Project panel, then press the button. A new cleaned sequence opens. Your original clip is never changed.</p>
+  <p class="hint">Open your timeline and press the button. Every clip on it is cleaned (10, 50, any number) and a new cleaned sequence opens. Your timeline is never changed.</p>
 
   <label>Cut style
     <select id="style">
@@ -17,7 +17,7 @@
   </label>
   <label>Frame
     <select id="format">
-      <option value="source" selected>Same as video</option>
+      <option value="source" selected>Same as timeline</option>
       <option value="vertical">Vertical 9:16 (Reels / Shorts)</option>
       <option value="horizontal">Horizontal 16:9 (YouTube)</option>
       <option value="square">Square 1:1</option>
@@ -29,7 +29,7 @@
   </label>
   <label class="check"><input id="longOnly" type="checkbox"> Only remove long pauses (0.8 s+)</label>
 
-  <button id="run">Remove silences</button>
+  <button id="run">Clean whole timeline</button>
   <button id="stop" class="secondary" hidden>Stop</button>
 
   <div id="bar"><div id="fill"></div></div>

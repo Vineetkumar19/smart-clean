@@ -66,10 +66,12 @@ Mac:
 
 **2.** Restart Premiere Pro → **Window → Extensions → Smart Clean**
 
-**3.** Select your clip (timeline or Project panel) → press **Remove silences**
+**3.** Open your timeline → press **Clean whole timeline**
 
+✅ Every clip on the timeline is cleaned in one go (10, 50, any number), in the same order and with your trims.
 ✅ A new cleaned sequence opens in a **Smart Clean** bin. Every cut stays editable.
-✅ Your original clip and sequence are never changed. Works with Premiere Pro 2020 and newer.
+✅ Your original timeline is never changed. Works with Premiere Pro 2020 and newer.
+ℹ️ It cleans the main video track (with its audio). Add titles, music and effects after cleaning.
 
 ---
 

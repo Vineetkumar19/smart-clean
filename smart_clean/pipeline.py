@@ -1,6 +1,7 @@
 """Clean one video or a whole folder: detect speech -> plan cuts -> verify -> export."""
 from dataclasses import asdict
 from datetime import datetime
+from fractions import Fraction
 from pathlib import Path
 import math
 import os
@@ -53,9 +54,8 @@ def kept_loudness(wav, cuts, media):
     return gain_for(np.concatenate(parts) if parts else None, SAMPLE_RATE, offset_db=offset)
 
 
-def clean_one(source, folder, cache_root, settings, output_format='source', mp4=True, progress=print, loudness=True,
-              panel=False):
-    started = time.monotonic()
+def analyse(source, cache_root, settings, progress=print):
+    """Speech detection + cut plan for one video (cached, so re-runs are fast)."""
     progress(f'Preparing {source.name}')
     cache = cache_root / fingerprint(source)
     media, note = prepare_media(source, cache_root / 'conformed', progress)
@@ -66,10 +66,16 @@ def clean_one(source, folder, cache_root, settings, output_format='source', mp4=
         partial = cache / 'analysis.partial.wav'
         extract_audio(media, partial)
         partial.replace(wav)
-
     speech = detect_speech(wav, media.duration, cache / 'speech', settings, progress)
     cuts = plan_cuts(media, speech, settings)
     verify_plan(media, cuts, speech)
+    return media, note, wav, speech, cuts
+
+
+def clean_one(source, folder, cache_root, settings, output_format='source', mp4=True, progress=print, loudness=True,
+              panel=False):
+    started = time.monotonic()
+    media, note, wav, speech, cuts = analyse(source, cache_root, settings, progress)
 
     folder.mkdir(parents=True, exist_ok=False)
     if panel and note is None:
@@ -153,3 +159,72 @@ def run(inputs, output_root, settings, output_format='source', mp4=True, progres
         write_json(batch / 'summary.json', entries)
     write_index(batch, entries)
     return batch, entries
+
+
+def clean_timeline(job, output_root, settings, progress=print):
+    """A whole Premiere timeline: every clip, in timeline order, keeping only each clip's used part.
+
+    job = {"name": str, "fps": "30000/1001" | number, "width": int, "height": int,
+           "clips": [{"path": str, "in": seconds, "out": seconds}, ...]}
+    """
+    from .plan import Cut
+    from .premiere import export_pieces
+    output_root = Path(output_root).resolve()
+    batch = output_root / (datetime.now().strftime('%Y-%m-%d_%H-%M-%S') + '_timeline')
+    batch.mkdir(parents=True, exist_ok=False)
+    cache_root = output_root / '.cache'
+    clips = [c for c in job['clips'] if c.get('path') and Path(c['path']).suffix.lower() in EXTENSIONS]
+    if not clips:
+        raise ValueError('The timeline has no video clips.')
+    paths = list(dict.fromkeys(str(Path(c['path']).resolve()) for c in clips))
+    analysed, failed = {}, []
+    for index, path in enumerate(paths, 1):
+        progress(f'\nVideo {index}/{len(paths)}')
+        source = Path(path)
+        try:
+            media, note, _, _, cuts = analyse(source, cache_root, settings, progress)
+        except Exception as error:
+            progress(f'  Could not process {source.name}: {error}')
+            failed.append(source.name)
+            continue
+        if note is not None:  # phone footage: the timeline uses the steady-frame-rate copy
+            (batch / 'media').mkdir(exist_ok=True)
+            copy = batch / 'media' / f'{index:03d}-{source.stem}{Path(media.path).suffix.lower()}'
+            _link_or_copy(media.path, copy)
+            media.path = str(copy.resolve())
+        analysed[path] = (media, cuts)
+
+    pieces, original, kept = [], 0.0, 0.0
+    for clip in clips:
+        found = analysed.get(str(Path(clip['path']).resolve()))
+        if not found:
+            continue
+        media, cuts = found
+        fps = float(media.rate)
+        start = max(0, round(float(clip.get('in', 0)) * fps))
+        end = min(round(float(clip.get('out', media.duration)) * fps), math.floor(media.duration * fps + 1e-6))
+        original += max(0, end - start) / fps
+        for cut in cuts:
+            a, b = max(cut.start_frame, start), min(cut.end_frame, end)
+            if b - a >= 2:
+                pieces.append((media, Cut(a, b)))
+                kept += (b - a) / fps
+
+    report = {'status': 'READY' if pieces else 'NO_SPEECH_DETECTED', 'mode': 'timeline',
+              'clip_count': len(clips), 'video_count': len(paths), 'failed': failed,
+              'original_seconds': original, 'edited_seconds': kept, 'removed_seconds': original - kept,
+              'cut_count': len(pieces), 'settings': asdict(settings)}
+    if pieces:
+        name = f"{job.get('name') or 'Timeline'} - Smart Clean"
+        canvas = (int(job['width']), int(job['height'])) if job.get('width') and job.get('height') else None
+        fps = job.get('fps')
+        report['premiere_xml'] = str((batch / f'{_safe(name)}.xml').resolve())
+        export_pieces(report['premiere_xml'], pieces, canvas, Fraction(str(fps)) if fps else None, name)
+    write_json(batch / 'report.json', report)
+    progress(f'SMARTCLEAN_RESULT {(batch / "report.json").resolve()}')
+    progress(f'  Done: {report["status"]}  ({original:.1f}s -> {kept:.1f}s)')
+    return batch, report
+
+
+def _safe(name):
+    return ''.join(ch if ch.isalnum() or ch in ' -_.()' else '_' for ch in name).strip() or 'Smart Clean'

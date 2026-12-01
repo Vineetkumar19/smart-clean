@@ -1,36 +1,32 @@
 // Smart Clean - Premiere Pro side (ExtendScript). Called from the panel.
-// It only reads the project and adds a new sequence; it never changes or removes the user's clips.
+// It only reads the timeline and adds a NEW sequence; it never changes the user's clips or timeline.
 
 function sc_esc(text) {
     return String(text).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n\t]/g, ' ');
 }
 
-// The videos to clean: selected timeline clips, else selected Project items, else the one video on V1.
-function sc_targets() {
-    var out = [], seen = {}, i;
-    function add(item) {
-        if (!item || seen[item.nodeId]) return;
-        var path = '';
-        try { path = item.getMediaPath(); } catch (e) {}
-        if (!path) return;
-        seen[item.nodeId] = true;
-        out.push('{"name":"' + sc_esc(item.name) + '","path":"' + sc_esc(path) + '"}');
+// The active timeline: every clip on the main video track (V1), in timeline order, with the part that is used.
+function sc_timeline() {
+    var seq = app.project.activeSequence, i;
+    if (!seq) return '{"error":"Open the timeline (sequence) you want to clean."}';
+    var track = null;
+    for (i = 0; i < seq.videoTracks.numTracks; i++) {
+        if (seq.videoTracks[i].clips.numItems) { track = seq.videoTracks[i]; break; }
     }
-    var seq = app.project.activeSequence;
-    if (seq) {
-        var selected = seq.getSelection();
-        if (selected) for (i = 0; i < selected.length; i++) add(selected[i].projectItem);
+    if (!track) return '{"error":"This timeline is empty."}';
+    var clips = [];
+    for (i = 0; i < track.clips.numItems; i++) {
+        var item = track.clips[i], path = '';
+        try { path = item.projectItem.getMediaPath(); } catch (e) {}
+        if (!path) continue;
+        clips.push({ start: item.start.seconds,
+                     text: '{"path":"' + sc_esc(path) + '","in":' + item.inPoint.seconds + ',"out":' + item.outPoint.seconds + '}' });
     }
-    if (!out.length && app.getCurrentProjectViewSelection) {
-        var items = app.getCurrentProjectViewSelection();
-        if (items) for (i = 0; i < items.length; i++) add(items[i]);
-    }
-    if (!out.length && seq && seq.videoTracks.numTracks) {
-        var clips = seq.videoTracks[0].clips;
-        for (i = 0; i < clips.numItems; i++) add(clips[i].projectItem);
-        if (out.length > 1) out = [];  // several different videos: ask the user to pick
-    }
-    return '[' + out.join(',') + ']';
+    clips.sort(function (a, b) { return a.start - b.start; });
+    var parts = [];
+    for (i = 0; i < clips.length; i++) parts.push(clips[i].text);
+    return '{"name":"' + sc_esc(seq.name) + '","fps":"254016000000/' + seq.timebase + '","width":' + seq.frameSizeHorizontal
+           + ',"height":' + seq.frameSizeVertical + ',"clips":[' + parts.join(',') + ']}';
 }
 
 function sc_bin(name) {

@@ -63,24 +63,28 @@ async function run() {
         return;
     }
 
-    let targets = [];
-    try { targets = JSON.parse(await premiere('sc_targets()')); } catch (e) { targets = []; }
-    if (!targets.length) {
-        setStatus('Select a clip in the timeline or the Project panel first.', true);
-        return;
+    let timeline;
+    try { timeline = JSON.parse(await premiere('sc_timeline()')); } catch (e) { timeline = { error: 'Could not read the timeline.' }; }
+    if (timeline.error) { setStatus(timeline.error, true); return; }
+    if (!timeline.clips.length) { setStatus('No video clips found on the timeline.', true); return; }
+    if ($('format').value !== 'source') {
+        const size = { vertical: [1080, 1920], horizontal: [1920, 1080], square: [1080, 1080] }[$('format').value];
+        timeline.width = size[0]; timeline.height = size[1];
     }
+    const jobFile = path.join(require('os').tmpdir(), 'smart-clean-timeline-' + Date.now() + '.json');
+    fs.writeFileSync(jobFile, JSON.stringify(timeline), 'utf8');
 
-    const args = ['-u', '-m', 'smart_clean', ...targets.map((t) => t.path), '--premiere-panel',
-                  '--style', $('style').value, '--format', $('format').value, '--threshold', $('threshold').value];
+    const args = ['-u', '-m', 'smart_clean', '--premiere-timeline', jobFile,
+                  '--style', $('style').value, '--threshold', $('threshold').value];
     if ($('longOnly').checked) args.push('--min-silence', '0.8');
 
     $('log').textContent = '';
     progress(0.02);
     setBusy(true);
-    setStatus('Cleaning ' + (targets.length === 1 ? targets[0].name : targets.length + ' videos') + ' ...');
+    setStatus('Cleaning "' + timeline.name + '" (' + timeline.clips.length + ' clips) ...');
 
     const reports = [];
-    let video = 1, videos = targets.length, lastError = '';
+    let video = 1, videos = 1, lastError = '';
     job = childProcess.spawn(python, args, {
         cwd: home, windowsHide: true,
         env: Object.assign({}, process.env, { SMART_CLEAN_HOME: home, PYTHONPATH: home, PYTHONIOENCODING: 'utf-8' }),
@@ -114,31 +118,21 @@ async function run() {
 }
 
 async function importResults(reports, code, lastError) {
-    const done = [];
-    for (const file of reports) {
-        let report;
-        try { report = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { continue; }
-        if (!report.premiere_xml) {
-            log(report.source_name + ': no speech found. Try a lower Sensitivity.');
-            continue;
-        }
-        const answer = await premiere('sc_import(' + JSON.stringify(report.premiere_xml) + ')');
-        if (String(answer).indexOf('OK|') === 0) {
-            done.push(report);
-            log('Added sequence: ' + String(answer).slice(3));
-        } else {
-            log(String(answer).replace(/^ERR\|/, ''));
-        }
-    }
-    progress(done.length ? 1 : 0);
-    if (!done.length) {
-        setStatus(lastError || (code ? 'Smart Clean stopped with an error. Run smart-clean --doctor.' : 'Nothing to clean.'), true);
+    let report = null;
+    try { report = JSON.parse(fs.readFileSync(reports[reports.length - 1], 'utf8')); } catch (e) { /* none */ }
+    if (!report || !report.premiere_xml) {
+        progress(0);
+        setStatus(report ? 'No speech found. Move Sensitivity lower and try again.'
+                         : (lastError || 'Smart Clean stopped with an error. Run smart-clean --doctor.'), true);
         return;
     }
-    const before = done.reduce((s, r) => s + r.original_seconds, 0);
-    const after = done.reduce((s, r) => s + r.edited_seconds, 0);
-    setStatus('Done: ' + fmt(before) + ' -> ' + fmt(after) + ' (' + done.reduce((s, r) => s + r.cut_count, 0)
-              + ' pieces). The cleaned sequence is open, in the "Smart Clean" bin.');
+    const answer = String(await premiere('sc_import(' + JSON.stringify(report.premiere_xml) + ')'));
+    if (answer.indexOf('OK|') !== 0) { setStatus(answer.replace(/^ERR\|/, ''), true); return; }
+    progress(1);
+    let text = 'Done: ' + fmt(report.original_seconds) + ' -> ' + fmt(report.edited_seconds) + ' (' + report.clip_count
+               + ' clips). New sequence "' + answer.slice(3) + '" is open, in the "Smart Clean" bin.';
+    if (report.failed && report.failed.length) text += ' Skipped: ' + report.failed.join(', ');
+    setStatus(text);
 }
 
 function fmt(seconds) {

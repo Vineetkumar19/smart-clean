@@ -49,6 +49,7 @@ jobs:
           .venv\Scripts\python.exe tests\check_result.py output || exit /b 1
           call smart-clean.bat input\test-speech.mp4 --premiere-panel -o panel-out || exit /b 1
           .venv\Scripts\python.exe tests\check_panel.py panel-out input\test-speech.mp4 || exit /b 1
+          .venv\Scripts\python.exe tests\check_timeline.py input\test-speech.mp4 || exit /b 1
           .venv\Scripts\python.exe premiere-panel\install_panel.py || exit /b 1
           if not exist "%APPDATA%\Adobe\CEP\extensions\com.smartclean.panel\index.html" exit /b 1
           .venv\Scripts\python.exe premiere-panel\install_panel.py --uninstall || exit /b 1
@@ -64,6 +65,7 @@ jobs:
           .venv/bin/python tests/check_result.py output
           ./smart-clean.sh input/test-speech.mp4 --premiere-panel -o panel-out
           .venv/bin/python tests/check_panel.py panel-out input/test-speech.mp4
+          .venv/bin/python tests/check_timeline.py input/test-speech.mp4
           if [ "$RUNNER_OS" = "macOS" ]; then
             .venv/bin/python premiere-panel/install_panel.py
             test -f "$HOME/Library/Application Support/Adobe/CEP/extensions/com.smartclean.panel/index.html"
